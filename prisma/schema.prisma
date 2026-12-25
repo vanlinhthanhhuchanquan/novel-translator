@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Novel {
+  id          String         @id @default(cuid())
+  title       String
+  sourceLang  String         @default("zh") // "zh" | "en"
+  style       String         @default("hanviet") // "hanviet" | "modern" | "english_novel"
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  chapters    Chapter[]
+  glossary    GlossaryTerm[]
+}
+
+model Chapter {
+  id          String   @id @default(cuid())
+  novelId     String
+  novel       Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  index       Int
+  title       String
+  original    String   @db.Text
+  translated  String?  @db.Text
+  wordCount   Int      @default(0)
+  status      String   @default("pending") // "pending" | "translated"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([novelId, index])
+}
+
+model GlossaryTerm {
+  id        String   @id @default(cuid())
+  novelId   String
+  novel     Novel    @relation(fields: [novelId], references: [id], onDelete: Cascade)
+  original  String
+  translated String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([novelId, original])
+}
