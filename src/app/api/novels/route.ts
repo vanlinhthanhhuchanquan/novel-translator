@@ -37,26 +37,38 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const formData = await req.formData();
-    const title = (formData.get("title") as string)?.trim() || "Truyện chưa đặt tên";
-    const sourceLang = ((formData.get("sourceLang") as string) || "zh") as "zh" | "en";
-    const style = ((formData.get("style") as string) || "hanviet") as string;
-    const rawText = (formData.get("text") as string) || "";
-    const file = formData.get("file") as File | null;
-
+    const contentType = req.headers.get("content-type") || "";
+    let title = "Truyện chưa đặt tên";
+    let sourceLang: "zh" | "en" = "zh";
+    let style = "hanviet";
     let chapters: ParsedChapter[] = [];
 
-    if (file && file.size > 0) {
-      const fileName = file.name.toLowerCase();
-      if (fileName.endsWith(".epub")) {
-        const buffer = await file.arrayBuffer();
-        chapters = await parseEpubBuffer(buffer);
-      } else {
-        const text = await file.text();
-        chapters = splitTextIntoChapters(text);
+    if (contentType.includes("application/json")) {
+      const body = await req.json();
+      title = body.title?.trim() || title;
+      sourceLang = body.sourceLang || "zh";
+      style = body.style || "hanviet";
+      chapters = Array.isArray(body.chapters) ? body.chapters : [];
+    } else {
+      const formData = await req.formData();
+      title = (formData.get("title") as string)?.trim() || title;
+      sourceLang = ((formData.get("sourceLang") as string) || "zh") as "zh" | "en";
+      style = ((formData.get("style") as string) || "hanviet") as string;
+      const rawText = (formData.get("text") as string) || "";
+      const file = formData.get("file") as File | null;
+
+      if (file && file.size > 0) {
+        const fileName = file.name.toLowerCase();
+        if (fileName.endsWith(".epub")) {
+          const buffer = await file.arrayBuffer();
+          chapters = await parseEpubBuffer(buffer);
+        } else {
+          const text = await file.text();
+          chapters = splitTextIntoChapters(text);
+        }
+      } else if (rawText.trim()) {
+        chapters = splitTextIntoChapters(rawText);
       }
-    } else if (rawText.trim()) {
-      chapters = splitTextIntoChapters(rawText);
     }
 
     if (chapters.length === 0) {

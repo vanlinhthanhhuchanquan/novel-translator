@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, FileUp, Plus, Trash2, Loader2, Languages } from "lucide-react";
+import { parseEpubBuffer, splitTextIntoChapters } from "@/lib/parser";
 
 interface NovelSummary {
   id: string;
@@ -54,14 +55,36 @@ export default function HomePage() {
 
     setSubmitting(true);
     try {
-      const formData = new FormData();
-      formData.append("title", title.trim() || (file ? file.name.replace(/\.(txt|epub)$/i, "") : "Truyện mới"));
-      formData.append("sourceLang", sourceLang);
-      formData.append("style", sourceLang === "en" ? "english_novel" : style);
-      if (file) formData.append("file", file);
-      if (text.trim()) formData.append("text", text);
+      const finalTitle = title.trim() || (file ? file.name.replace(/\.(txt|epub)$/i, "") : "Truyện mới");
+      const finalStyle = sourceLang === "en" ? "english_novel" : style;
 
-      const res = await fetch("/api/novels", { method: "POST", body: formData });
+      let chapters = [];
+      if (file && file.size > 0) {
+        if (file.name.toLowerCase().endsWith(".epub")) {
+          const buffer = await file.arrayBuffer();
+          chapters = await parseEpubBuffer(buffer);
+        } else {
+          const fileText = await file.text();
+          chapters = splitTextIntoChapters(fileText);
+        }
+      } else {
+        chapters = splitTextIntoChapters(text);
+      }
+
+      if (chapters.length === 0) {
+        throw new Error("Không tìm thấy nội dung chương hợp lệ từ văn bản hoặc file.");
+      }
+
+      const res = await fetch("/api/novels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: finalTitle,
+          sourceLang,
+          style: finalStyle,
+          chapters,
+        }),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Lỗi khi tạo truyện");
 
